@@ -1,0 +1,86 @@
+namespace genesis
+
+// 16 interaction coefficients, 32x18 cell heads, then x,y,vx,vy,next per particle.
+// Links are float indices (exact integers); zero terminates a cell list.
+priv const START: u64 = 592
+pub fn main() -> u8 { 0 }
+
+priv fn wrap(x: f32, limit: f32) -> f32 {
+    if x < 0.0 { x + limit } else if x >= limit { x - limit } else { x }
+}
+
+priv fn nearest(x: f32, limit: f32) -> f32 {
+    wrap(x + limit * 0.5, limit) - limit * 0.5
+}
+
+priv fn force(d: f32, weight: f32) -> f32 {
+    if d < 8.0 { (d - 8.0) * 0.075 }
+    else if d < 24.0 { weight * (d - 8.0) * 0.006 }
+    else { weight * (40.0 - d) * 0.006 }
+}
+
+@export("gen_step")
+pub fn gen_step(mut a: [f32], mx: f32, my: f32, pull: f32) {
+    if a.len() < START { return }
+    let n = (a.len() - START) / 5
+    for cell in 16..START { a[cell] = 0.0 }
+    for i in 0..n {
+        let p = START + i * 5
+        let cell = 16 + a[p].to_u64() / 40 + a[p+1].to_u64() / 40 * 32
+        a[p+4] = a[cell]
+        a[cell] = p.to_f32()
+    }
+    // Read the same spatial snapshot for every velocity update.
+    for i in 0..n {
+        let p = START + i * 5
+        let x = a[p]
+        let y = a[p+1]
+        let cx = x.to_u64() / 40
+        let cy = y.to_u64() / 40
+        let fx: f32 = 0.0
+        let fy: f32 = 0.0
+        for k in 0..9u64 {
+            let col = (cx + 31 + k % 3) % 32
+            let row = (cy + 17 + k / 3) % 18
+            let j = a[16 + row * 32 + col].to_u64()
+            while j > 0 {
+                let dx = nearest(a[j] - x, 1280.0)
+                let dy = nearest(a[j+1] - y, 720.0)
+                let r2 = dx*dx + dy*dy
+                if r2 > 0.0001 && r2 < 1600.0 {
+                    let d = std.f32.sqrt(r2)
+                    let w = a[i % 4 * 4 + (j - START) / 5 % 4]
+                    let f = force(d, w) / d
+                    fx += dx * f
+                    fy += dy * f
+                }
+                j = a[j+4].to_u64()
+            }
+        }
+        let dx = mx - x
+        let dy = my - y
+        let f = pull * 100.0 / (3500.0 + dx*dx + dy*dy)
+        let vx = a[p+2] * 0.91 + fx + dx*f
+        let vy = a[p+3] * 0.91 + fy + dy*f
+        let scale = 6.0 / std.f32.sqrt(36.0 + vx*vx + vy*vy)
+        a[p+2] = vx * scale
+        a[p+3] = vy * scale
+    }
+    for i in 0..n {
+        let p = START + i * 5
+        a[p] = wrap(a[p] + a[p+2], 1280.0)
+        a[p+1] = wrap(a[p+1] + a[p+3], 720.0)
+    }
+}
+
+test "periodic edges" {
+    assert wrap(-2.0, 720.0) == 718.0
+    assert wrap(1280.0, 1280.0) == 0.0
+    assert nearest(1278.0, 1280.0) == -2.0
+}
+test "hard core and attraction band" {
+    assert force(3.0, 1.0) < 0.0
+    assert force(16.0, 1.0) > 0.0
+    assert force(16.0, -1.0) < 0.0
+    assert force(40.0, 1.0) == 0.0
+}

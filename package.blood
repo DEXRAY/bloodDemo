@@ -1,0 +1,6 @@
+Package {
+    name: "genesis"
+    version: "0.1.0"
+    entry: "genesis.main"
+    ffi: Ffi { symbols: ["gen_*"] }
+}

@@ -1,0 +1,127 @@
+// Win32 presentation only. The Blood DLL owns the entire physics step.
+#define UNICODE
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <windowsx.h>
+#include <stdint.h>
+#include <math.h>
+#define W 1280
+#define H 720
+#define N 5600
+#define LEN (592+5*N)
+static float a[LEN], mx, my, pull;
+static uint32_t pixels[H][W], seed=451;
+static int paused, preset, hidden, full, fps;
+static RECT saved;
+typedef void (*Step)(float*, size_t, float, float, float);
+static Step step;
+static const float rules[][16]={
+ { .64,-.52,.38,-.3, .61,.46,-.45,.18, -.4,.66,.55,-.25, .48,-.4,.51,.28 },
+ { .92,-.9,-.6,-.7, -.8,.85,-.5,-.4, -.65,-.4,.88,-.8, -.4,-.9,-.65,.8 },
+ { .15,.94,0,-.8, -.8,.15,.94,0, 0,-.8,.15,.94, .94,0,-.8,.15 }
+};
+static float rnd(void){seed=1664525u*seed+1013904223u;return (seed>>8)/16777216.f;}
+static void reset(void){
+    for(int i=592;i<LEN;i+=5){
+        a[i]=rnd()*W; a[i+1]=rnd()*H;
+        a[i+2]=a[i+3]=0;
+    }
+    ZeroMemory(pixels,sizeof pixels);
+}
+static void select_mode(int m){
+    preset=m;
+    for(int i=0;i<16;++i) a[i]=m==3?rnd()*2-1:rules[m][i];
+}
+static void render(void){
+    static const int rgb[4][3]={{39,226,217},{252,107,65},{155,107,252},{255,210,90}};
+    for(int y=0;y<H;y++) for(int x=0;x<W;x++){
+        uint32_t c=pixels[y][x];
+        pixels[y][x]=c-((c&0xf8f8f8)>>3);
+    }
+    for(int i=0;i<N;i++){
+        int x=(int)a[592+i*5],y=(int)a[593+i*5];
+        const int *c=rgb[i%4];
+        for(int v=-4;v<=4;v++)for(int u=-4;u<=4;u++){
+            if((unsigned)(x+u)>=W||(unsigned)(y+v)>=H)continue;
+            int d=u*u+v*v;
+            if(d>16)continue;
+            int k=d==0?225:d<=2?67:38/d;
+            uint32_t *p=&pixels[y+v][x+u];
+            int r=(*p>>16)+c[0]*k/256,g=((*p>>8)&255)+c[1]*k/256,b=(*p&255)+c[2]*k/256;
+            *p=(min(r,255)<<16)|(min(g,255)<<8)|min(b,255);
+        }
+    }
+}
+static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
+    RECT r; GetClientRect(h,&r);
+    int width=min(r.right,r.bottom*16/9), height=width*9/16;
+    int x=(r.right-width)/2,y=(r.bottom-height)/2;
+    switch(msg){
+    case WM_TIMER:{
+        static ULONGLONG prev,stamp;
+        static int frames;
+        ULONGLONG now=GetTickCount64();
+        if(!prev)prev=stamp=now;
+        if(now-prev>64)prev=now-64;
+        while(now-prev>=16){
+            if(!paused && !IsIconic(h)){step(a,LEN,mx,my,pull);render();frames++;}
+            prev+=16;
+        }
+        if(now-stamp>=1000){fps=frames*1000/(int)(now-stamp);frames=0;stamp=now;}
+        InvalidateRect(h,NULL,FALSE);return 0;
+    }
+    case WM_LBUTTONDOWN:case WM_RBUTTONDOWN:case WM_MOUSEMOVE:
+        if(msg!=WM_MOUSEMOVE){SetCapture(h);pull=msg==WM_LBUTTONDOWN?1:-1;}
+        mx=(GET_X_LPARAM(l)-x)*1280.f/max(1,width);
+        my=(GET_Y_LPARAM(l)-y)*720.f/max(1,height);return 0;
+    case WM_LBUTTONUP:case WM_RBUTTONUP:case WM_CAPTURECHANGED:pull=0;if(GetCapture()==h)ReleaseCapture();return 0;
+    case WM_KEYDOWN:
+        if(l&(1L<<30))return 0;
+        if(w==VK_ESCAPE)DestroyWindow(h);
+        if(w==VK_SPACE)paused=!paused;
+        if(w=='H')hidden=!hidden;
+        if(w=='R')reset();
+        if(w>='1'&&w<='4')select_mode((int)w-'1');
+        if(w==VK_F11){
+            if(!full)GetWindowRect(h,&saved);
+            full=!full;
+            SetWindowLongPtr(h,GWL_STYLE,full?WS_POPUP|WS_VISIBLE:WS_OVERLAPPEDWINDOW|WS_VISIBLE);
+            MONITORINFO mi={sizeof mi}; GetMonitorInfo(MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST),&mi);
+            RECT t=full?mi.rcMonitor:saved;
+            SetWindowPos(h,NULL,t.left,t.top,t.right-t.left,t.bottom-t.top,SWP_FRAMECHANGED|SWP_NOZORDER);
+        }
+        return 0;
+    case WM_PAINT:{
+        PAINTSTRUCT ps; HDC dc=BeginPaint(h,&ps);
+        BITMAPINFO b={0}; b.bmiHeader=(BITMAPINFOHEADER){sizeof(BITMAPINFOHEADER),W,-H,1,32,BI_RGB};
+        if(x||y)FillRect(dc,&r,(HBRUSH)GetStockObject(BLACK_BRUSH));
+        StretchDIBits(dc,x,y,width,height,0,0,W,H,pixels,&b,DIB_RGB_COLORS,SRCCOPY);
+        if(!hidden){
+            WCHAR line[200]; const WCHAR *modes[]={L"Orbit",L"Zellen",L"Jagd",L"Zufall"};
+            int n=wsprintf(line,L"  G E N E S I S    /    %s    /    %d Partikel    /    %d FPS   %s  ",modes[preset],N,fps,paused?L"PAUSE":L"");
+            SetBkColor(dc,RGB(7,15,26));SetTextColor(dc,RGB(129,241,221));
+            TextOut(dc,x+16,y+16,line,n);
+            const WCHAR *help=L"  1-4 Modus    Maus L/R Kraft    Leertaste Pause    R Neustart    F11 Vollbild    H Info    Esc Ende  ";
+            TextOut(dc,x+16,y+height-32,help,lstrlen(help));
+        }
+        EndPaint(h,&ps);return 0;
+    }
+    case WM_DESTROY:PostQuitMessage(0);return 0;
+    }
+    return DefWindowProc(h,msg,w,l);
+}
+int WINAPI WinMain(HINSTANCE inst,HINSTANCE old,LPSTR args,int show){
+    HMODULE dll=LoadLibraryEx(L"genesis_core.dll",NULL,LOAD_LIBRARY_SEARCH_APPLICATION_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if(!dll||!(step=(Step)GetProcAddress(dll,"gen_step"))){
+        MessageBox(NULL,L"genesis_core.dll fehlt oder ist inkompatibel.",L"Genesis",MB_ICONERROR);return 1;
+    }
+    if(!lstrcmpA(args,"--smoke")){select_mode(0);reset();float x=a[592];for(int i=0;i<60;i++)step(a,LEN,640,360,1);render();return a[592]==x?3:0;}
+    SetProcessDPIAware();
+    WNDCLASS wc={0};wc.lpfnWndProc=window;wc.hInstance=inst;wc.lpszClassName=L"Genesis";wc.hCursor=LoadCursor(NULL,IDC_CROSS);
+    RegisterClass(&wc);select_mode(0);reset();render();
+    HWND h=CreateWindow(wc.lpszClassName,L"GENESIS   /   Blood Particle Life",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,W,H,NULL,NULL,inst,NULL);
+    if(!h)return 2;
+    ShowWindow(h,show);SetTimer(h,1,12,NULL);
+    MSG msg;while(GetMessage(&msg,NULL,0,0)>0){TranslateMessage(&msg);DispatchMessage(&msg);}
+    return 0;
+}

@@ -1,0 +1,17 @@
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+$env:BLOOD_CPU = 'generic'
+$dir = Join-Path $PSScriptRoot 'dist'
+New-Item $dir -ItemType Directory -Force | Out-Null
+if ((blood --version) -notmatch '0\.0\.28\b') { throw 'Blood 0.0.28 required' }
+foreach ($action in 'check','test','lint') {
+    blood $action
+    if ($LASTEXITCODE) { throw "blood $action failed" }
+}
+blood build --release --emit cdylib -o "$dir\genesis_core.dll"
+if ($LASTEXITCODE) { throw 'Blood DLL failed' }
+clang -O2 -std=c17 windows.c -o "$dir\Genesis.exe" -Xlinker /subsystem:windows user32.lib gdi32.lib
+if ($LASTEXITCODE) { throw 'Win32 host failed' }
+$test = Start-Process "$dir\Genesis.exe" -ArgumentList '--smoke' -PassThru
+if (!$test.WaitForExit(30000)) { $test.Kill(); throw 'Smoke test timed out' }
+if ($test.ExitCode -ne 0) { throw "Smoke test failed ($($test.ExitCode))" }

@@ -14,7 +14,8 @@ if ($LASTEXITCODE) { throw 'Scaling test compilation failed' }
 if ($LASTEXITCODE) { throw 'Scaling test failed' }
 blood build --release --emit cdylib -o "$dir\genesis_core.dll"
 if ($LASTEXITCODE) { throw 'Blood DLL failed' }
-clang -O2 -std=c17 windows.c -o "$dir\Genesis.exe" -Xlinker /subsystem:windows user32.lib gdi32.lib
+# Let the MSVC linker resolve SDK libraries via its library search paths.
+clang -O2 -std=c17 windows.c -o "$dir\Genesis.exe" -Xlinker /subsystem:windows -Xlinker user32.lib -Xlinker gdi32.lib
 if ($LASTEXITCODE) { throw 'Win32 host failed' }
 $test = Start-Process "$dir\Genesis.exe" -ArgumentList '--smoke' -PassThru
 if (!$test.WaitForExit(30000)) { $test.Kill(); throw 'Smoke test timed out' }

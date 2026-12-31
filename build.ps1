@@ -8,6 +8,10 @@ foreach ($action in 'check','test','lint') {
     blood $action
     if ($LASTEXITCODE) { throw "blood $action failed" }
 }
+clang -O2 -std=c17 scale_test.c -o "$dir\scale_test.exe"
+if ($LASTEXITCODE) { throw 'Scaling test compilation failed' }
+& "$dir\scale_test.exe"
+if ($LASTEXITCODE) { throw 'Scaling test failed' }
 blood build --release --emit cdylib -o "$dir\genesis_core.dll"
 if ($LASTEXITCODE) { throw 'Blood DLL failed' }
 clang -O2 -std=c17 windows.c -o "$dir\Genesis.exe" -Xlinker /subsystem:windows user32.lib gdi32.lib

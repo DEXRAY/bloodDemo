@@ -4,7 +4,8 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <stdint.h>
-#include <math.h>
+#include <stdlib.h>
+#include "scale.h"
 #define W 1280
 #define H 720
 #define N 5600
@@ -52,19 +53,65 @@ static void render(void){
         }
     }
 }
+// Only the final BitBlt touches the visible surface. Letterbox bars are
+// zeroed once when the client size changes and stay outside the text clip.
+static struct {
+    HDC dc;
+    HBITMAP image, original;
+    uint32_t *bits;
+    Tap *axis;
+    int w,h;
+} back;
+static void release_frame(void){
+    if(back.dc && back.original)SelectObject(back.dc,back.original);
+    if(back.image)DeleteObject(back.image);
+    if(back.dc)DeleteDC(back.dc);
+    free(back.axis);
+    ZeroMemory(&back,sizeof back);
+}
+static int prepare_frame(HDC target,int w,int h,int width,int height){
+    if(back.w==w && back.h==h)return 1;
+    release_frame();
+    BITMAPINFO b={0};
+    b.bmiHeader=(BITMAPINFOHEADER){sizeof(BITMAPINFOHEADER),w,-h,1,32,BI_RGB};
+    back.dc=CreateCompatibleDC(target);
+    void *bits=NULL;
+    back.image=CreateDIBSection(target,&b,DIB_RGB_COLORS,&bits,NULL,0);
+    back.axis=malloc(sizeof(Tap)*(width+height));
+    if(!back.dc || !back.image || !bits || !back.axis){release_frame();return 0;}
+    back.original=(HBITMAP)SelectObject(back.dc,back.image);
+    if(!back.original){release_frame();return 0;}
+    back.bits=bits;
+    ZeroMemory(bits,(size_t)w*h*4);
+    make_axis(back.axis,width,W);
+    make_axis(back.axis+width,height,H);
+    back.w=w;back.h=h;
+    return 1;
+}
+static void compose(int x,int y,int width,int height){
+    GdiFlush(); // Complete previous GDI reads before writing DIB memory.
+    for(int row=0;row<height;row++){
+        Tap t=back.axis[width+row];
+        uint32_t *dst=back.bits+(size_t)(y+row)*back.w+x;
+        if(width==W && height==H)CopyMemory(dst,pixels[row],sizeof pixels[0]);
+        else scale_row(dst,pixels[t.lo],pixels[t.hi],back.axis,width,t.weight);
+    }
+}
+static ULONGLONG prev,stamp;
+static int frames;
 static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
     RECT r; GetClientRect(h,&r);
     int width=min(r.right,r.bottom*16/9), height=width*9/16;
     int x=(r.right-width)/2,y=(r.bottom-height)/2;
     switch(msg){
     case WM_TIMER:{
-        static ULONGLONG prev,stamp;
-        static int frames;
+        if(paused || IsIconic(h))return 0;
         ULONGLONG now=GetTickCount64();
-        if(!prev)prev=stamp=now;
+        if(!prev){prev=stamp=now;frames=0;}
+        if(now-prev<16)return 0;
         if(now-prev>64)prev=now-64;
         while(now-prev>=16){
-            if(!paused && !IsIconic(h)){step(a,LEN,mx,my,pull);render();frames++;}
+            step(a,LEN,mx,my,pull);render();frames++;
             prev+=16;
         }
         if(now-stamp>=1000){fps=frames*1000/(int)(now-stamp);frames=0;stamp=now;}
@@ -77,10 +124,14 @@ static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
     case WM_LBUTTONUP:case WM_RBUTTONUP:case WM_CAPTURECHANGED:pull=0;if(GetCapture()==h)ReleaseCapture();return 0;
     case WM_KEYDOWN:
         if(l&(1L<<30))return 0;
-        if(w==VK_ESCAPE)DestroyWindow(h);
-        if(w==VK_SPACE)paused=!paused;
+        if(w==VK_ESCAPE){DestroyWindow(h);return 0;}
+        if(w==VK_SPACE){
+            paused=!paused;
+            if(paused){KillTimer(h,1);fps=0;}
+            else {prev=0;SetTimer(h,1,12,NULL);}
+        }
         if(w=='H')hidden=!hidden;
-        if(w=='R')reset();
+        if(w=='R'){reset();render();}
         if(w>='1'&&w<='4')select_mode((int)w-'1');
         if(w==VK_F11){
             if(!full)GetWindowRect(h,&saved);
@@ -90,23 +141,34 @@ static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
             RECT t=full?mi.rcMonitor:saved;
             SetWindowPos(h,NULL,t.left,t.top,t.right-t.left,t.bottom-t.top,SWP_FRAMECHANGED|SWP_NOZORDER);
         }
+        InvalidateRect(h,NULL,FALSE);
         return 0;
+    case WM_ERASEBKGND:return 1;
+    case WM_SIZE:
+        prev=0;
+        InvalidateRect(h,NULL,FALSE);return 0;
     case WM_PAINT:{
-        PAINTSTRUCT ps; HDC dc=BeginPaint(h,&ps);
-        BITMAPINFO b={0}; b.bmiHeader=(BITMAPINFOHEADER){sizeof(BITMAPINFOHEADER),W,-H,1,32,BI_RGB};
-        if(x||y)FillRect(dc,&r,(HBRUSH)GetStockObject(BLACK_BRUSH));
-        StretchDIBits(dc,x,y,width,height,0,0,W,H,pixels,&b,DIB_RGB_COLORS,SRCCOPY);
+        PAINTSTRUCT ps; HDC target=BeginPaint(h,&ps);
+        if(width<=0 || height<=0 || !prepare_frame(target,r.right,r.bottom,width,height)){
+            EndPaint(h,&ps);return 0;
+        }
+        compose(x,y,width,height);
+        HDC dc=back.dc;
         if(!hidden){
+            int state=SaveDC(dc);
+            IntersectClipRect(dc,x,y,x+width,y+height);
             WCHAR line[200]; const WCHAR *modes[]={L"Orbit",L"Zellen",L"Jagd",L"Zufall"};
             int n=wsprintf(line,L"  G E N E S I S    /    %s    /    %d Partikel    /    %d FPS   %s  ",modes[preset],N,fps,paused?L"PAUSE":L"");
             SetBkColor(dc,RGB(7,15,26));SetTextColor(dc,RGB(129,241,221));
             TextOut(dc,x+16,y+16,line,n);
             const WCHAR *help=L"  1-4 Modus    Maus L/R Kraft    Leertaste Pause    R Neustart    F11 Vollbild    H Info    Esc Ende  ";
             TextOut(dc,x+16,y+height-32,help,lstrlen(help));
+            RestoreDC(dc,state);
         }
+        BitBlt(target,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
         EndPaint(h,&ps);return 0;
     }
-    case WM_DESTROY:PostQuitMessage(0);return 0;
+    case WM_DESTROY:release_frame();PostQuitMessage(0);return 0;
     }
     return DefWindowProc(h,msg,w,l);
 }

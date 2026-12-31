@@ -91,7 +91,7 @@ static void paint_night(uint32_t screen[][1280]){
             if(flicker%19==0)c=0xfff7da;
         }
         if(kind==5)bright=96+bright/2;
-        if(kind==1 || kind==2 || kind==3 || kind>=10){
+        if(kind==1 || kind==2 || kind==3 || kind==6 || kind>=10){
             int steps=kind>=10?12:5;
             for(int j=1;j<steps;j++){
                 int xx=(int)(sky[i]-sky[i+2]*j/steps),yy=(int)(sky[i+1]-sky[i+3]*j/steps);

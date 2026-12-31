@@ -185,7 +185,7 @@ static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
             IntersectClipRect(dc,x,y,x+width,y+height);
             WCHAR line[200]; const WCHAR *modes[]={L"Orbit",L"Zellen",L"Jagd",L"Zufall"};
             int n=wsprintf(line,L"  G E N E S I S    /    %s    /    %d Partikel    /    %d FPS   %s  ",modes[preset],N,fps,paused?L"PAUSE":L"");
-            const WCHAR *effects[]={L"Chrysantheme",L"Goldregen",L"Doppelring",L"Kaskade",L"Herz"};
+            const WCHAR *effects[]={L"Chrysantheme",L"Goldregen",L"Doppelring",L"Kaskade",L"Feuerspirale"};
             if(show_mode)n=wsprintf(line,L"  G E N E S I S    /    2027    /    %s    /    %s    /    %d FPS    %s  ",effects[effect-1],automatic?L"Auto":L"Manuell",fps,paused?L"PAUSE":L"");
             SetBkColor(dc,RGB(7,15,26));SetTextColor(dc,RGB(129,241,221));
             TextOut(dc,x+16,y+16,line,n);

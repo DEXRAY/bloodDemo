@@ -19,7 +19,7 @@ Die Show startet automatisch. Raketen steigen über der Stadt auf und spiegeln s
 | 2 | Goldregen mit fallenden Glitzerfunken |
 | 3 | Geneigter Doppelring |
 | 4 | Kaskade mit verzögerten Tochterexplosionen |
-| 5 | Leuchtendes Herz |
+| 5 | Feuerspirale mit gegenläufigen Armen in Gold und Türkis |
 | F oder Rechtsklick | Finale 2027 |
 | A | Automatische Starts umschalten |
 | L | Wechsel zwischen Silvestershow und Particle Life |

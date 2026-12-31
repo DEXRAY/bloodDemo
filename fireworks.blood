@@ -31,7 +31,7 @@ priv fn launch(mut s: [f32], x: f32, y: f32, style: u64) {
     spark(mut s, x-drift, 588.0, drift/ticks, vy, ticks, 10.0+style.to_f32(), hue)
 }
 
-// Chrysanthemum, weeping willow, tilted rings, splitting shells and hearts.
+// Chrysanthemum, weeping willow, tilted rings, splitting shells and counter-rotating spirals.
 priv fn burst(mut s: [f32], x: f32, y: f32, style: u64, hue: f32) {
     let n: u64 = if style == 5 { 32 } else if style == 3 { 116 } else { 248 }
     let size = 0.84 + roll(mut s)*0.38
@@ -64,9 +64,17 @@ priv fn burst(mut s: [f32], x: f32, y: f32, style: u64, hue: f32) {
             kind = 3.0
             life = 32.0 + r*19.0
         } else if style == 4 {
-            vx = 5.3*v*v*v
-            vy = -0.33*(13.0*u - 5.0*std.f32.cos(2.0*t) - 2.0*std.f32.cos(3.0*t) - std.f32.cos(4.0*t))-1.0
-            color = if i%4 == 0 { 6.0 } else { 1.0 }
+            // Two opposed arms per colour. Radius grows along each arc.
+            let fraction = (i/4).to_f32() / 61.0
+            let gold = i%2 == 0
+            let spin: f32 = if gold { 1.0 } else { -1.0 }
+            let angle = tilt + (i%4).to_f32()*1.5707963 + spin*(fraction*3.8+r*0.07)
+            let radius = (0.55+fraction*5.9)*size
+            vx = std.f32.cos(angle)*radius
+            vy = std.f32.sin(angle)*radius
+            color = if gold { 0.0 } else { 2.0 }
+            kind = 6.0
+            life = 98.0+r*35.0
         } else if style == 5 {
             vx *= 0.34
             vy *= 0.34
@@ -159,6 +167,13 @@ pub fn gen_show(mut s: [f32], mx: f32, my: f32, cmd: f32) {
             }
         } else if k == 3.0 && s[p+4] <= 0.0 {
             burst(mut s,x,y,5,((hue.to_u64()+2)%6).to_f32())
+        } else if k == 6.0 && s[p+5]-s[p+4] < 72.0 {
+            // Rotate the velocity in opposite directions, then let gravity take over.
+            let turn: f32 = if hue == 0.0 { 0.040 } else { -0.040 }
+            let vx = s[p+2]
+            let vy = s[p+3]
+            s[p+2] = 0.975*vx - turn*vy
+            s[p+3] = 0.975*vy + turn*vx
         } else if k != 7.0 && (k != 5.0 || s[p+4] < 42.0) {
             let drag: f32 = if k == 2.0 { 0.977 } else { 0.969 }
             s[p+2] *= drag

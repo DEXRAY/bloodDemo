@@ -59,7 +59,20 @@ for(let style=1;style<=5;style++){
     assert.equal(count(style+9),1);
     for(let i=0;i<60;i++)show(7);
     assert.equal(count(style+9),0);
-    assert(count([0,1,2,1,3,1][style])>10);
+    assert(count([0,1,2,1,3,6][style])>10);
+    if(style===5){
+        const before=sky.slice();
+        show(7);
+        const arms=[0,0,0];
+        for(let i=16;i<sky.length;i+=8){
+            if(sky[i+6]!==6)continue;
+            const hue=sky[i+7];
+            const turn=before[i+2]*sky[i+3]-before[i+3]*sky[i+2];
+            assert(hue===0?turn>0:turn<0, "spiral rotation");
+            arms[hue]++;
+        }
+        assert.deepEqual(arms,[124,0,124]);
+    }
     if(style===4){
         for(let i=0;i<35;i++)show(7);
         assert(count(4)>100);

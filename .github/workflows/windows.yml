@@ -25,5 +25,6 @@ jobs:
           path: |
             dist/Genesis.exe
             dist/genesis_core.dll
-            .agents/skills/blood/LICENSE
+            dist/LICENSE
+            dist/Genesis.html
           if-no-files-found: error

@@ -15,3 +15,4 @@ if ($LASTEXITCODE) { throw 'Win32 host failed' }
 $test = Start-Process "$dir\Genesis.exe" -ArgumentList '--smoke' -PassThru
 if (!$test.WaitForExit(30000)) { $test.Kill(); throw 'Smoke test timed out' }
 if ($test.ExitCode -ne 0) { throw "Smoke test failed ($($test.ExitCode))" }
+Copy-Item .agents/skills/blood/LICENSE,Genesis.html -Destination $dir

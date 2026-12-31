@@ -1,0 +1,171 @@
+namespace genesis
+
+// Header: tick, RNG, ring cursor, finale tick, next launch, live count.
+// Eight floats per slot: x, y, vx, vy, ticks left, lifespan, kind, palette.
+priv const SKY: u64 = 16
+priv const CAP: u64 = 8192
+priv fn roll(mut s: [f32]) -> f32 {
+    let v = (s[1].to_u64() * 48271 + 1) % 16777213
+    s[1] = v.to_f32()
+    s[1] / 16777213.0
+}
+priv fn spark(mut s: [f32], x: f32, y: f32, vx: f32, vy: f32, life: f32, kind: f32, hue: f32) {
+    let slot = s[2].to_u64()
+    let p = SKY + slot * 8
+    s[2] = ((slot + 1) % CAP).to_f32()
+    s[p] = x
+    s[p+1] = y
+    s[p+2] = vx
+    s[p+3] = vy
+    s[p+4] = life
+    s[p+5] = life
+    s[p+6] = kind
+    s[p+7] = hue
+}
+priv fn launch(mut s: [f32], x: f32, y: f32, style: u64) {
+    let drift = (roll(mut s) - 0.5) * 145.0
+    let ticks = 40.0 + (roll(mut s) * 18.0).to_u64().to_f32()
+    let hue = (roll(mut s) * 6.0).to_u64().to_f32()
+    let goal = if y > 455.0 { 455.0 } else if y < 72.0 { 72.0 } else { y }
+    let vy = (goal - 588.0) / ticks - 0.05 * (ticks - 1.0)
+    spark(mut s, x-drift, 588.0, drift/ticks, vy, ticks, 10.0+style.to_f32(), hue)
+}
+
+// Chrysanthemum, weeping willow, tilted rings, splitting shells and hearts.
+priv fn burst(mut s: [f32], x: f32, y: f32, style: u64, hue: f32) {
+    let n: u64 = if style == 5 { 32 } else if style == 3 { 116 } else { 248 }
+    let size = 0.84 + roll(mut s)*0.38
+    let tilt = (roll(mut s)-0.5)*1.6
+    let ct = std.f32.cos(tilt)
+    let st = std.f32.sin(tilt)
+    for i in 0..n {
+        let t = i.to_f32()*6.2831853/n.to_f32()
+        let u = std.f32.cos(t)
+        let v = std.f32.sin(t)
+        let r = roll(mut s)
+        let speed = size*(3.3+2.6*r)
+        let vx = u*speed
+        let vy = v*speed - 1.1
+        let life = 65.0+roll(mut s)*52.0
+        let color = hue
+        let kind: f32 = 1.0
+        if style == 1 {
+            vx = u*(4.4+r)*size
+            vy = v*(4.4+r)*size-2.6
+            life += 48.0
+            kind = 2.0
+            color = 0.0
+        } else if style == 2 {
+            let radius = if i%2 == 0 { 6.0 } else { 3.6 }
+            vx = (u*ct-v*st*0.68)*radius
+            vy = (u*st+v*ct*0.68)*radius-1.0
+            if i%2 == 1 { color = 6.0 }
+        } else if style == 3 && i%5 == 0 {
+            kind = 3.0
+            life = 32.0 + r*19.0
+        } else if style == 4 {
+            vx = 5.3*v*v*v
+            vy = -0.33*(13.0*u - 5.0*std.f32.cos(2.0*t) - 2.0*std.f32.cos(3.0*t) - std.f32.cos(4.0*t))-1.0
+            color = if i%4 == 0 { 6.0 } else { 1.0 }
+        } else if style == 5 {
+            vx *= 0.34
+            vy *= 0.34
+            life *= 0.49
+            kind = 4.0
+        } else if i%4 == 0 {
+            vx *= 0.53
+            vy = vy*0.53-0.6
+            color = 0.0
+        }
+        spark(mut s,x,y,vx,vy,life,kind,color)
+    }
+    spark(mut s,x,y,0.0,0.0,9.0,7.0,hue)
+}
+
+priv fn year(mut s: [f32]) {
+    let two: [u64;7] = [14,17,1,2,4,8,31]
+    let zero: [u64;7] = [14,17,17,17,17,17,14]
+    let seven: [u64;7] = [31,1,2,4,8,8,8]
+    for digit in 0..4u64 {
+        for row in 0..7u64 {
+            let bits = if digit == 1 { zero[row] } else if digit == 3 { seven[row] } else { two[row] }
+            for col in 0..5u64 {
+                if bits & (16u64 >> col) == 0 { continue }
+                for j in 0..10u64 {
+                    let x = 420.0 + (digit*6+col).to_f32()*20.0 + roll(mut s)*16.0-8.0
+                    let y = 172.0 + row.to_f32()*20.0 + roll(mut s)*16.0-8.0
+                    let life = 138.0+roll(mut s)*42.0
+                    spark(mut s,x,y,0.0,0.0,life,5.0,if j%3 == 0 { 6.0 } else { 0.0 })
+                }
+            }
+        }
+    }
+}
+
+// cmd 0 auto, 1..5 targeted launch, 6 finale, 7 manual-only.
+@export("gen_show")
+pub fn gen_show(mut s: [f32], mx: f32, my: f32, cmd: f32) {
+    if s.len() < SKY+CAP*8 { return }
+    let tick = s[0].to_u64()
+    if tick == 0 {
+        s[1] = 7213.0
+        burst(mut s,335.0,202.0,0,2.0)
+        burst(mut s,920.0,243.0,1,0.0)
+        launch(mut s,637.0,147.0,3)
+        s[4] = 26.0
+    }
+    s[0] = ((tick+1)%10000000).to_f32()
+    if cmd >= 1.0 && cmd <= 5.0 { launch(mut s,mx,my,cmd.to_u64()-1) }
+    if cmd == 6.0 || (cmd == 0.0 && tick%1800 == 1440) { s[3] = 1.0 }
+    let finale = s[3].to_u64()
+    if finale > 0 {
+        if finale < 190 && finale%15 == 1 {
+            let x = 100.0+roll(mut s)*210.0
+            let y = 160.0+roll(mut s)*230.0
+            launch(mut s,x,y,finale/15%4)
+            launch(mut s,1280.0-x,y,finale/15%4)
+        }
+        if finale == 66 { year(mut s) }
+        s[3] = if finale >= 245 { 0.0 } else { (finale+1).to_f32() }
+    } else if cmd == 0.0 {
+        if s[4] <= 0.0 {
+            let x = 168.0+roll(mut s)*944.0
+            let y = 120.0+roll(mut s)*214.0
+            let style = (roll(mut s)*5.0).to_u64()
+            launch(mut s,x,y,style)
+            s[4] = 23.0+roll(mut s)*36.0
+        }
+        s[4] -= 1.0
+    }
+    s[5] = 0.0
+    for i in 0..CAP {
+        let p = SKY + i*8
+        if s[p+4] <= 0.0 { continue }
+        s[5] += 1.0
+        let k = s[p+6]
+        let hue = s[p+7]
+        let x = s[p]+s[p+2]
+        let y = s[p+1]+s[p+3]
+        s[p] = x
+        s[p+1] = y
+        s[p+4] -= 1.0
+        if k >= 10.0 {
+            s[p+3] += 0.1
+            if s[p+4] <= 0.0 {
+                burst(mut s,x,y,k.to_u64()-10,hue)
+            } else {
+                let v = roll(mut s)-0.5
+                spark(mut s,x,y,v,0.78,22.0,4.0,0.0)
+            }
+        } else if k == 3.0 && s[p+4] <= 0.0 {
+            burst(mut s,x,y,5,((hue.to_u64()+2)%6).to_f32())
+        } else if k != 7.0 && (k != 5.0 || s[p+4] < 42.0) {
+            let drag: f32 = if k == 2.0 { 0.977 } else { 0.969 }
+            s[p+2] *= drag
+            s[p+3] = s[p+3]*drag + if k == 2.0 { 0.078 } else { 0.051 }
+            if k == 2.0 && (tick+i)%8 == 0 && s[p+4] > 28.0 {
+                spark(mut s,x,y,0.0,0.55,24.0,4.0,0.0)
+            }
+        }
+    }
+}

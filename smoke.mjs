@@ -36,3 +36,48 @@ for(let t=0;t<60;t++){
 }
 assert(Math.abs(state[592]-640)+Math.abs(state[593]-360)>2);
 console.log("Passed: dense cluster under mouse and after release");
+
+// Verify the two embedded modules, all five shell types and the auto finale.
+const modules=[...readFileSync("Genesis.html","utf8").matchAll(/atob\('([^']+)'\)/g)];
+const display=(await WebAssembly.instantiate(Buffer.from(modules[1][1],"base64"))).instance.exports;
+const start=memory.grow(5)*65536;
+const sky=new Float32Array(memory.buffer,start,65552);
+const scene=new Float32Array(display.memory.buffer,display.buffer(),sky.length);
+function show(command){
+    instance.exports.gen_show(start,sky.length,620,245,command);
+    assert(sky[2]>=0 && sky[2]<8192);
+}
+function count(kind){
+    let n=0;
+    for(let i=16;i<sky.length;i+=8)if(sky[i+4]>0 && sky[i+6]===kind)n++;
+    return n;
+}
+for(let style=1;style<=5;style++){
+    sky.fill(0);
+    sky[0]=1;
+    show(style);
+    assert.equal(count(style+9),1);
+    for(let i=0;i<60;i++)show(7);
+    assert.equal(count(style+9),0);
+    assert(count([0,1,2,1,3,1][style])>10);
+    if(style===4){
+        for(let i=0;i<35;i++)show(7);
+        assert(count(4)>100);
+    }
+}
+sky.fill(0);
+for(let i=0;i<1810;i++){
+    show(0);
+    if(i===1505)assert(count(5)>400);
+    if(i%100===0 || i===1505){
+        assert(sky.every(Number.isFinite));
+        scene.set(sky);
+        const addr=display.draw();
+        const img=new Uint32Array(display.memory.buffer,addr,1280*720);
+        assert(img.some(p=>(p&255)>200));
+    }
+}
+assert.equal(sky[3],0);
+show(6);
+assert.equal(sky[3],2);
+console.log("Passed: five effects, cascades, 2027, manual and automatic finales, renderer");

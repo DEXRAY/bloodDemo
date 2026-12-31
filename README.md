@@ -1,64 +1,62 @@
-# Genesis · Particle Life
+# Genesis · Silvester 2027
 
-Vier Arten von Lichtpunkten bilden Kolonien, verfolgen einander und weichen deinem Mauszeiger aus. Die Simulation läuft lokal, ohne Server oder externe Assets.
+Die Show startet automatisch. Raketen steigen über der Stadt auf und spiegeln sich im Wasser. Mit **F** startest du jederzeit das Finale mit symmetrischen Salven und der Jahreszahl aus goldenen Funken.
 
-![Genesis im Orbit-Modus](preview.jpg)
+![Finale der Silvestershow](preview.jpg)
 
-## Start unter Windows 10 oder 11 (x64)
+## Starten
 
-[Genesis-Windows-x64.zip herunterladen](https://raw.githubusercontent.com/DEXRAY/bloodDemo/main/Genesis-Windows-x64.zip), komplett entpacken und **Genesis.exe** mit der danebenliegenden **genesis_core.dll** starten. Das enthaltene Build ist ein unsignierter, unter Linux mit Blood 0.0.28 und Zig/MinGW crosskompilierter Prototyp. Die Windows-Laufzeit ist noch unbestätigt.
+- **Windows x64** – Im Projektordner `Start-Genesis.bat` doppelklicken. Sie entpackt das lokale [Genesis-Windows-x64.zip](https://raw.githubusercontent.com/DEXRAY/bloodDemo/main/Genesis-Windows-x64.zip). Alternativ alles entpacken und `Genesis.exe` starten. Beim Update EXE und DLL zusammen ersetzen.
+- **Browser** – Die enthaltene `Genesis.html` lokal öffnen. Sie enthält beide WebAssembly-Module und braucht weder Netz noch Server.
+- Das eingecheckte Windows-Paket ist ein unsignierter Cross-Build mit Blood 0.0.28 und Zig/MinGW. Die Browserfassung wurde in Chromium geprüft. Die native Windows-Darstellung ist noch unbestätigt.
 
-**Alternativ** die enthaltene **Genesis.html** per Doppelklick in Edge, Firefox oder Chrome öffnen. [Einzelne HTML-Datei](https://raw.githubusercontent.com/DEXRAY/bloodDemo/main/Genesis.html) über „Link speichern unter“ herunterladen. Die Blood-Physik ist als WebAssembly eingebettet. Diese Variante wurde in Chromium getestet.
+## Steuerung
 
-## Ausprobieren
-
-Mit **2** entstehen farblich getrennte Zellen. Ziehe einige mit der linken Maustaste zusammen und schalte auf **3**. Die Arten beginnen sich zyklisch zu jagen. Mit **4** würfelst du alle 16 Wechselwirkungen neu.
-
-| Eingabe | Funktion |
+| Eingabe | Effekt |
 |---|---|
-| 1 / 2 / 3 / 4 | Orbit / Zellen / Jagd / Zufall |
-| Linke / rechte Maustaste halten | Anziehen / abstoßen |
-| Leertaste | Pause oder weiter |
-| R | Neue Teilchenverteilung, Regeln behalten |
-| H | Bedienelemente ein- oder ausblenden |
-| F11 | Vollbild |
-| Esc | Native Anwendung beenden |
+| Linksklick oder Tippen | Rakete zum Ziel schicken |
+| 1 | Chrysantheme mit goldenem Kern |
+| 2 | Goldregen mit fallenden Glitzerfunken |
+| 3 | Geneigter Doppelring |
+| 4 | Kaskade mit verzögerten Tochterexplosionen |
+| 5 | Leuchtendes Herz |
+| F oder Rechtsklick | Finale 2027 |
+| A | Automatische Starts umschalten |
+| L | Wechsel zwischen Silvestershow und Particle Life |
+| Leertaste / R | Pause / Neustart |
+| H / F11 | Anzeigen ausblenden / Vollbild |
+| Esc | Windows-Anwendung beenden |
 
-Die Browser-Version bietet zusätzlich einen Temporegler und Touch-Steuerung zum Anziehen.
+Die Tasten 1 bis 5 starten einen Effekt in der Mitte und wählen ihn für den nächsten Klick aus. Bei normalem Tempo und 60 Schritten pro Sekunde beginnt das erste automatische Finale nach 24 Sekunden, danach alle 30 Sekunden. In der Browserfassung kannst du das Tempo verändern.
 
-## Aufbau
+Im Modus **Particle Life** wechseln die Tasten 1 bis 4 zwischen Orbit, Zellen, Jagd und Zufall. Die linke Maustaste zieht an, die rechte stößt ab.
 
-- **main.blood** berechnet ein periodisches 1280 × 720 Feld. Eine räumliche Unterteilung in 32 × 18 Zellen begrenzt die Nachbarsuche auf neun Zellen pro Teilchen. Pro Nachbarzelle werden bis zu 24 Partikel exakt berücksichtigt. Bei größerer Belegung wählt die Simulation 24 Vertreter aus getrennten Abschnitten der Zellliste und gewichtet ihren Beitrag nach der Belegung. Das begrenzt die Arbeit auf maximal 216 Kandidaten pro Partikel. In dichten Gruppen können die Bahnen deshalb anders verlaufen. Innerhalb von acht Einheiten stoßen sich alle Arten ab. Bis zur Reichweite von 40 gilt eine gerichtete 4 × 4 Matrix. Positionen ändern sich erst nach dem letzten Geschwindigkeitsupdate.
-- **windows.c** ist der Win32-Host mit CPU-Rendering, Eingabe und 5.600 Teilchen. Die Anzeige zählt Simulationsschritte pro Sekunde.
-- **web.html** ist die Canvas-Vorlage mit 3.600 Teilchen und eigenen Leuchteffekten. Die Verteilung beim Start unterscheidet sich von der nativen Fassung.
-- **.agents/skills/blood** enthält den [Blood-Skill v0.0.28](https://github.com/anomalyco/blood/tree/v0.0.28/skills/blood) und die MIT-Lizenz von Anomaly.
+## Technik
 
-## Selbst bauen
+- `fireworks.blood` steuert Raketen, Luftwiderstand, Schwerkraft, Funken, Choreografie und Ziffern. Ein Ringpuffer hält maximal 8192 Partikel.
+- `night.h` zeichnet Lichtspuren, Sterne, Skyline und Wasser. `windows.c` bindet diesen Renderer direkt ein. `display.c` exportiert ihn für den Browser.
+- `main.blood` enthält weiterhin die Particle-Life-Physik mit räumlicher Unterteilung und maximal 24 Stichproben pro Nachbarzelle. `benchmark.py` misst diesen Modus.
+- `scale.h` enthält Farbabbau und bilineare Skalierung. Der Windows-Host nutzt einen Bildpuffer und stoppt den Timer in der Pause.
+- `.agents/skills/blood` enthält die mitgelieferte Sprachreferenz und die MIT-Lizenz von Anomaly.
 
-Für Windows mit PowerShell 7, Blood 0.0.28, Clang 16+, lld-link und Visual Studio C++ Build Tools samt Windows SDK im Developer-Terminal ausführen.
+## Build
+
+Windows mit PowerShell 7, Blood 0.0.28, Clang 16+, lld-link und Visual Studio C++ Build Tools samt Windows SDK im Developer-Terminal.
 
 ```powershell
 ./build.ps1
 ```
 
-Der Windows-Workflow kompiliert aus den Quellen mit MSVC-kompatibler Toolchain, prüft die DLL mit 60 Simulationsschritten und stellt bei Erfolg das Artefakt unter [Actions](https://github.com/DEXRAY/bloodDemo/actions/workflows/windows.yml) bereit. Das eingecheckte ZIP ist ein separater Snapshot.
-
-Für die Browser-Version mit Blood 0.0.28, Clang, wasm-ld, Python 3 und Node.js im Projektverzeichnis ausführen.
+Der Windows-Build übernimmt die schon generierte HTML-Datei. Nach Änderungen an Simulation oder Renderer die Browser-Version mit Blood, Clang, wasm-ld, Python 3 und Node.js neu erzeugen.
 
 ```sh
 blood check
 blood test
 blood lint
 blood build --release --target wasm32 --emit cdylib -o core.wasm
-python pack.py core.wasm
+clang --target=wasm32 -O3 -nostdlib -ffreestanding -Wl,--no-entry,--export=buffer,--export=draw display.c -o display.wasm
+python pack.py core.wasm display.wasm
 node smoke.mjs
 ```
 
-Der Test prüft die eingebettete WebAssembly-Version an der Feldgrenze und über 120 Schritte mit wechselnder Mauskraft.
-
-
-## Performance und Spuren
-
-Die Windows-Version überspringt bei Überlastung verpasste Zeitschritte. So wird die Eingabe nicht durch eine Folge unsichtbarer Zwischenbilder blockiert. Die Spuren blenden pro Farbkanal vollständig bis Schwarz aus.
-
-Mit `python benchmark.py dist/genesis_core.dll` lassen sich nach dem Build vier definierte Verteilungen von 5.600 Teilchen messen. Bei mehreren Bibliothekspfaden werden diese nacheinander getestet. Angezeigt wird der Median aus sieben einzelnen Simulationsschritten bei gleicher Ausgangslage mit aktiver Mausanziehung. Darstellung und Fensterverwaltung sind in der Messung ausgenommen.
+Der Integrationstest prüft beide Simulationsmodi einschließlich aller fünf Raketen, des automatischen Finales und der Bildausgabe.

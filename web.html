@@ -1,35 +1,50 @@
 <!doctype html>
 <html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Genesis · Particle Life</title>
+<title>Genesis · Silvester 2027</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#e5f6ff;background:#030610;font:14px system-ui;overflow:hidden}
 main{height:100dvh;display:flex;flex-direction:column;justify-content:space-between}
 header,footer,nav,section{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 header,footer{padding:18px 3vw;justify-content:space-between;background:#090e1a;border-bottom:1px solid #222b3c}
 footer{border-top:1px solid #222b3c;color:#a6bad2;font-size:12px}
-h1{font-size:17px;letter-spacing:5px;margin:0}small,output{font:12px monospace;letter-spacing:1px;color:#8ce4db}
+h1{font-size:17px;letter-spacing:5px;margin:0}small,output{font:12px monospace;letter-spacing:1px;color:#ffcd80}
 button{color:inherit;background:#141e30;border:1px solid #2a384d;border-radius:20px;padding:8px 16px;cursor:pointer;font:inherit}
-button:hover{border-color:#6bf7d4}button.on{color:#04191c;background:#7ce6ce}
+button:hover{border-color:#6bf7d4}button.on{color:#04191c;background:#ffcd80}
 article{flex:1;min-height:0;display:grid;place-items:center;container-type:size}
-canvas{width:min(100cqw,177.777cqh);aspect-ratio:16/9;cursor:crosshair;touch-action:none}
+canvas{height:auto;width:min(100cqw,177.777cqh);aspect-ratio:16/9;cursor:crosshair;touch-action:none}
 i{width:26px;height:26px;display:inline-block;border:2px solid #79efd9;border-radius:50%;box-shadow:0 0 12px #71fed44f,inset 0 0 9px #67d2fe;transform:rotate(-30deg) scaleY(.65)}
-input{accent-color:#7ce6ce;width:105px}body.hide header,body.hide footer{display:none}
+input{accent-color:#ffcd80;width:105px}body.hide header,body.hide footer{display:none}
 @media(max-width:850px){header,footer{padding:9px}button{padding:6px 9px}nav,section{gap:5px}small{display:none}}
 </style>
 <main>
-<header><section><i></i><h1>GENESIS</h1><small>PARTICLE LIFE</small></section>
-<nav><button class="on">Orbit</button><button>Zellen</button><button>Jagd</button><button>Zufall ↻</button></nav>
+<header><section><i></i><h1>GENESIS</h1><small>SILVESTER 2027</small></section>
+<nav></nav><section><button id="auto">Auto an</button><button id="finale">Finale ✦</button></section>
 <output>Blood 0.0.28</output></header>
-<article><canvas width="1600" height="900"></canvas></article>
+<article><canvas width="1280" height="720"></canvas></article>
 <footer><section><button id="pause">Pause</button><button id="reset">Neustart</button><button id="full">Vollbild</button></section>
-<span>Links ziehen · Rechts abstoßen · H Menü · 1–4 Modus</span>
+<span id="hint"></span><button id="switch">Particle Life</button>
 <section><label for="speed">Tempo</label><input id="speed" type="range" min="0.25" max="2" step="0.25" value="1"></section></footer>
 </main>
 <script>
 'use strict';
 const $=s=>document.querySelector(s), canvas=$('canvas'), ctx=canvas.getContext('2d',{alpha:false});
 const wasm=new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0)))).exports;
+const display=new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob('@@DISPLAY@@'),c=>c.charCodeAt(0)))).exports;
+const skyPtr=wasm.memory.grow(5)*65536;
 const N=3600, ptr=wasm.memory.grow(2)*65536, a=new Float32Array(wasm.memory.buffer,ptr,592+N*5);
+const sky=new Float32Array(wasm.memory.buffer,skyPtr,65552);
+const scene=new Float32Array(display.memory.buffer,display.buffer(),sky.length);
+let show=true, automatic=true, effect=1, command=0, frame;
+function advance(){
+ wasm.gen_show(skyPtr,sky.length,mx,my,command||(automatic?0:7));
+ command=0;
+}
+function paint(){
+ scene.set(sky);
+ const address=display.draw();
+ frame??=new ImageData(new Uint8ClampedArray(display.memory.buffer,address,1280*720*4),1280,720);
+ ctx.putImageData(frame,0,0);
+}
 const modes=[
 [.64,-.52,.38,-.3,.61,.46,-.45,.18,-.4,.66,.55,-.25,.48,-.4,.51,.28],
 [.92,-.9,-.6,-.7,-.8,.85,-.5,-.4,-.65,-.4,.88,-.8,-.4,-.9,-.65,.8],
@@ -43,46 +58,73 @@ const sprites=['#20ead9','#ff6248','#9262ff','#ffbf45'].map(color=>{
 let paused=false,mx=0,my=0,pull=0,seed=450;
 function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 function reset(){
+ command=pull=0;
+ if(show){sky.fill(0);advance();paint();return}
  for(let i=592;i<a.length;i+=5){
   const t=random()*6.283185, d=Math.sqrt(random());
   a[i]=640+Math.cos(t)*d*595; a[i+1]=360+Math.sin(t)*d*315;
   a[i+2]=-Math.sin(t)*3;a[i+3]=Math.cos(t)*3;
  }
- ctx.fillStyle='#000000';ctx.fillRect(0,0,1600,900);draw();
+ ctx.fillStyle='#000000';ctx.fillRect(0,0,1280,720);draw();
 }
 function draw(){
- ctx.globalCompositeOperation='source-over';ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,0,1600,900);
+ ctx.globalCompositeOperation='source-over';ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,0,1280,720);
  ctx.globalCompositeOperation='lighter';
- for(let i=0,p=592;i<N;i++,p+=5)ctx.drawImage(sprites[i%4],Math.round(a[p]*1.25)-15,Math.round(a[p+1]*1.25)-15);
+ for(let i=0,p=592;i<N;i++,p+=5)ctx.drawImage(sprites[i%4],Math.round(a[p])-15,Math.round(a[p+1])-15);
 }
-const buttons=[...document.querySelectorAll('nav button')];
-buttons.forEach((b,i)=>b.onclick=()=>{
- a.set(modes[i]||Array.from({length:16},()=>random()*2-1));
- buttons.forEach(el=>el.classList.toggle('on',b===el));
-});
+let buttons=[];
+function menu(){
+ const names=show?['Chrysantheme','Goldregen','Doppelring','Kaskade','Herz']:['Orbit','Zellen','Jagd','Zufall ↻'];
+ $('nav').replaceChildren();
+ $('small').textContent=show?'SILVESTER 2027':'PARTICLE LIFE';
+ $('#hint').textContent=show?'Klick Rakete · F Finale · H Menü':'Links ziehen · Rechts abstoßen · H Menü';
+ $('#switch').textContent=show?'Particle Life':'Feuerwerk';
+ $('#auto').hidden=$('#finale').hidden=!show;
+ buttons=names.map((name,i)=>{
+  const b=document.createElement('button');b.textContent=name;
+  b.classList.toggle('on',i===(show?effect-1:0));
+  b.onclick=()=>{
+   if(show){effect=i+1;command=effect;mx=640;my=220}
+   else a.set(modes[i]||Array.from({length:16},()=>random()*2-1));
+   buttons.forEach(el=>el.classList.toggle('on',b===el));
+  };
+  $('nav').append(b);return b;
+ });
+ if(!show)a.set(modes[0]);
+ reset();
+}
+$('#switch').onclick=()=>{show=!show;menu()};
+$('#auto').onclick=()=>{$('#auto').textContent=(automatic=!automatic)?'Auto an':'Auto aus'};
+$('#finale').onclick=()=>command=6;
 $('#pause').onclick=()=>{$('#pause').textContent=(paused=!paused)?'Weiter':'Pause'};
 $('#reset').onclick=reset;
 $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 function point(e){const r=canvas.getBoundingClientRect();mx=(e.clientX-r.left)*1280/r.width;my=(e.clientY-r.top)*720/r.height}
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);point(e);pull=e.button===2?-1:1};
-canvas.onpointermove=point;canvas.oncontextmenu=e=>e.preventDefault();
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);point(e);if(show)command=e.button===2?6:effect;else pull=e.button===2?-1:1};
+canvas.onpointermove=e=>{if(!show)point(e)};canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=()=>pull=0;
 onkeydown=e=>{
  if(e.repeat)return;
  if(e.code==='Space'){e.preventDefault();$('#pause').click()}
  if(e.code==='KeyR')reset();
  if(e.code==='KeyH')document.body.classList.toggle('hide');
- if(/^[1-4]$/.test(e.key))buttons[Number(e.key)-1].click();
+ if(e.code==='KeyL')$('#switch').click();
+ if(show&&e.code==='KeyF')command=6;
+ if(show&&e.code==='KeyA')$('#auto').click();
+ if(/^[1-5]$/.test(e.key))buttons[Number(e.key)-1]?.click();
 };
-buttons[0].click();reset();
+menu();
 let last=performance.now(),stamp=last,frames=0,acc=0;
 function tick(now){
  if(!paused){
   acc=Math.min(3,acc+(now-last)*.06*Number($('#speed').value));
-  while(acc>=1){wasm.gen_step(ptr,a.length,mx,my,pull);acc--}
-  draw();frames++;
+  if(acc>=1){
+   while(acc>=1){if(show)advance();else wasm.gen_step(ptr,a.length,mx,my,pull);acc--}
+   if(show)paint();else draw();
+   frames++;
+  }
  }
- if(now-stamp>700){$('output').textContent=N+' PARTIKEL  /  '+(paused?'PAUSE':Math.round(frames*1000/(now-stamp))+' FPS');frames=0;stamp=now}
+ if(now-stamp>700){$('output').textContent=(show?sky[5]:N)+' PARTIKEL  /  '+(paused?'PAUSE':Math.round(frames*1000/(now-stamp))+' FPS');frames=0;stamp=now}
  last=now;requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);

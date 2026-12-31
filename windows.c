@@ -5,7 +5,7 @@
 #include <windowsx.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include "scale.h"
+#include "night.h"
 #define W 1280
 #define H 720
 #define N 5600
@@ -15,7 +15,18 @@ static uint32_t pixels[H][W], seed=451;
 static int paused, preset, hidden, full, fps;
 static RECT saved;
 typedef void (*Step)(float*, size_t, float, float, float);
-static Step step;
+static Step step,show_step;
+static int show_mode=1,automatic=1,effect=1,command;
+static void advance_show(void){
+    show_step(sky,SKYLEN,mx,my,(float)(command?command:automatic?0:7));
+    command=0;
+    paint_night(pixels);
+}
+static void restart_show(void){
+    ZeroMemory(sky,sizeof sky);
+    command=0;
+    advance_show();
+}
 static const float rules[][16]={
  { .64,-.52,.38,-.3, .61,.46,-.45,.18, -.4,.66,.55,-.25, .48,-.4,.51,.28 },
  { .92,-.9,-.6,-.7, -.8,.85,-.5,-.4, -.65,-.4,.88,-.8, -.4,-.9,-.65,.8 },
@@ -111,8 +122,8 @@ static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
         if(now-prev<16)return 0;
         // Drop overdue ticks instead of rendering a backlog on the UI thread.
         prev += ((now-prev)/16)*16;
-        step(a,LEN,mx,my,pull);
-        render();
+        if(show_mode)advance_show();
+        else {step(a,LEN,mx,my,pull);render();}
         frames++;
         if(now-stamp>=1000){fps=frames*1000/(int)(now-stamp);frames=0;stamp=now;}
         InvalidateRect(h,NULL,FALSE);return 0;
@@ -120,7 +131,10 @@ static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
     case WM_LBUTTONDOWN:case WM_RBUTTONDOWN:case WM_MOUSEMOVE:
         if(msg!=WM_MOUSEMOVE){SetCapture(h);pull=msg==WM_LBUTTONDOWN?1:-1;}
         mx=(GET_X_LPARAM(l)-x)*1280.f/max(1,width);
-        my=(GET_Y_LPARAM(l)-y)*720.f/max(1,height);return 0;
+        my=(GET_Y_LPARAM(l)-y)*720.f/max(1,height);
+        if(show_mode && msg!=WM_MOUSEMOVE && mx>=0 && mx<W && my>=0 && my<H)
+            command=msg==WM_RBUTTONDOWN?6:effect;
+        return 0;
     case WM_LBUTTONUP:case WM_RBUTTONUP:case WM_CAPTURECHANGED:pull=0;if(GetCapture()==h)ReleaseCapture();return 0;
     case WM_KEYDOWN:
         if(l&(1L<<30))return 0;
@@ -131,8 +145,20 @@ static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
             else {prev=0;SetTimer(h,1,12,NULL);}
         }
         if(w=='H')hidden=!hidden;
-        if(w=='R'){reset();render();}
-        if(w>='1'&&w<='4')select_mode((int)w-'1');
+        if(w=='L'){
+            show_mode=!show_mode;
+            pull=0;
+            if(show_mode)restart_show();else {reset();render();}
+        }
+        if(w=='R'){if(show_mode)restart_show();else {reset();render();}}
+        if(show_mode){
+            if(w=='A')automatic=!automatic;
+            if(w=='F')command=6;
+            if(w>='1' && w<='5'){
+                effect=(int)w-'0';
+                mx=640;my=220;command=effect;
+            }
+        }else if(w>='1'&&w<='4')select_mode((int)w-'1');
         if(w==VK_F11){
             if(!full)GetWindowRect(h,&saved);
             full=!full;
@@ -159,9 +185,13 @@ static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
             IntersectClipRect(dc,x,y,x+width,y+height);
             WCHAR line[200]; const WCHAR *modes[]={L"Orbit",L"Zellen",L"Jagd",L"Zufall"};
             int n=wsprintf(line,L"  G E N E S I S    /    %s    /    %d Partikel    /    %d FPS   %s  ",modes[preset],N,fps,paused?L"PAUSE":L"");
+            const WCHAR *effects[]={L"Chrysantheme",L"Goldregen",L"Doppelring",L"Kaskade",L"Herz"};
+            if(show_mode)n=wsprintf(line,L"  G E N E S I S    /    2027    /    %s    /    %s    /    %d FPS    %s  ",effects[effect-1],automatic?L"Auto":L"Manuell",fps,paused?L"PAUSE":L"");
             SetBkColor(dc,RGB(7,15,26));SetTextColor(dc,RGB(129,241,221));
             TextOut(dc,x+16,y+16,line,n);
-            const WCHAR *help=L"  1-4 Modus    Maus L/R Kraft    Leertaste Pause    R Neustart    F11 Vollbild    H Info    Esc Ende  ";
+            const WCHAR *help;
+            if(show_mode)help=L"  Klick Rakete   1-5 Effekt   F Finale   A Auto   L Particle Life   Leertaste Pause   H Info   F11 Vollbild   Esc Ende  ";
+            else help=L"  L Feuerwerk   1-4 Modus   Maus L/R Kraft   Leertaste Pause   R Neustart   F11 Vollbild   H Info   Esc Ende  ";
             TextOut(dc,x+16,y+height-32,help,lstrlen(help));
             RestoreDC(dc,state);
         }
@@ -174,14 +204,14 @@ static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
 }
 int WINAPI WinMain(HINSTANCE inst,HINSTANCE old,LPSTR args,int show){
     HMODULE dll=LoadLibraryEx(L"genesis_core.dll",NULL,LOAD_LIBRARY_SEARCH_APPLICATION_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if(!dll||!(step=(Step)GetProcAddress(dll,"gen_step"))){
+    if(!dll||!(show_step=(Step)GetProcAddress(dll,"gen_show"))||!(step=(Step)GetProcAddress(dll,"gen_step"))){
         MessageBox(NULL,L"genesis_core.dll fehlt oder ist inkompatibel.",L"Genesis",MB_ICONERROR);return 1;
     }
-    if(!lstrcmpA(args,"--smoke")){select_mode(0);reset();float x=a[592];for(int i=0;i<60;i++)step(a,LEN,640,360,1);render();return a[592]==x?3:0;}
+    if(!lstrcmpA(args,"--smoke")){select_mode(0);reset();float x=a[592];for(int i=0;i<60;i++)step(a,LEN,640,360,1);render();restart_show();command=6;advance_show();return a[592]==x||sky[5]<1||sky[3]<1?3:0;}
     SetProcessDPIAware();
     WNDCLASS wc={0};wc.lpfnWndProc=window;wc.hInstance=inst;wc.lpszClassName=L"Genesis";wc.hCursor=LoadCursor(NULL,IDC_CROSS);
-    RegisterClass(&wc);select_mode(0);reset();render();
-    HWND h=CreateWindow(wc.lpszClassName,L"GENESIS   /   Blood Particle Life",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,W,H,NULL,NULL,inst,NULL);
+    RegisterClass(&wc);select_mode(0);restart_show();
+    HWND h=CreateWindow(wc.lpszClassName,L"GENESIS   /   Silvester 2027",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,W,H,NULL,NULL,inst,NULL);
     if(!h)return 2;
     ShowWindow(h,show);SetTimer(h,1,12,NULL);
     MSG msg;while(GetMessage(&msg,NULL,0,0)>0){TranslateMessage(&msg);DispatchMessage(&msg);}

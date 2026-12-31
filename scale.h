@@ -2,6 +2,12 @@
 #define GENESIS_SCALE_H
 #include <stdint.h>
 
+// Round the retained brightness down. Subtracting floor(c/8) left 1..7 forever.
+static inline uint32_t fade_rgb(uint32_t c) {
+    return (((c & 0xff00ffu)*7u >> 3) & 0xff00ffu)
+         | (((c & 0x00ff00u)*7u >> 3) & 0x00ff00u);
+}
+
 // Map pixel centres, clamping taps at the two edges. Keep this table between frames.
 typedef struct { int lo, hi; uint32_t weight; } Tap;
 static void make_axis(Tap *out, int dest, int source) {

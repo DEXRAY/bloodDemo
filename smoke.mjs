@@ -20,3 +20,19 @@ for(let t=0;t<120;t++){
     }
 }
 console.log("Passed: seam, attraction/repulsion, 120 frames with 3600 particles");
+
+// Repeatedly pull a dense cluster across four cell boundaries and then release it.
+state.fill(0);
+for(let i=592;i<state.length;i+=5){
+    state[i]=639+random()*2;
+    state[i+1]=359+random()*2;
+}
+for(let t=0;t<60;t++){
+    gen_step(ptr,state.length,640,360,t<30?1:0);
+    for(let i=592;i<state.length;i+=5){
+        assert(Number.isFinite(state[i]+state[i+1]));
+        assert(Math.hypot(state[i+2],state[i+3])<=6.001);
+    }
+}
+assert(Math.abs(state[592]-640)+Math.abs(state[593]-360)>2);
+console.log("Passed: dense cluster under mouse and after release");

@@ -48,10 +48,10 @@ function reset(){
   a[i]=640+Math.cos(t)*d*595; a[i+1]=360+Math.sin(t)*d*315;
   a[i+2]=-Math.sin(t)*3;a[i+3]=Math.cos(t)*3;
  }
- ctx.fillStyle='#030610';ctx.fillRect(0,0,1600,900);draw();
+ ctx.fillStyle='#000000';ctx.fillRect(0,0,1600,900);draw();
 }
 function draw(){
- ctx.globalCompositeOperation='source-over';ctx.fillStyle='rgba(3,6,16,.46)';ctx.fillRect(0,0,1600,900);
+ ctx.globalCompositeOperation='source-over';ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,0,1600,900);
  ctx.globalCompositeOperation='lighter';
  for(let i=0,p=592;i<N;i++,p+=5)ctx.drawImage(sprites[i%4],Math.round(a[p]*1.25)-15,Math.round(a[p+1]*1.25)-15);
 }

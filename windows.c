@@ -37,7 +37,7 @@ static void render(void){
     static const int rgb[4][3]={{39,226,217},{252,107,65},{155,107,252},{255,210,90}};
     for(int y=0;y<H;y++) for(int x=0;x<W;x++){
         uint32_t c=pixels[y][x];
-        pixels[y][x]=c-((c&0xf8f8f8)>>3);
+        pixels[y][x]=fade_rgb(c);
     }
     for(int i=0;i<N;i++){
         int x=(int)a[592+i*5],y=(int)a[593+i*5];
@@ -109,11 +109,11 @@ static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
         ULONGLONG now=GetTickCount64();
         if(!prev){prev=stamp=now;frames=0;}
         if(now-prev<16)return 0;
-        if(now-prev>64)prev=now-64;
-        while(now-prev>=16){
-            step(a,LEN,mx,my,pull);render();frames++;
-            prev+=16;
-        }
+        // Drop overdue ticks instead of rendering a backlog on the UI thread.
+        prev += ((now-prev)/16)*16;
+        step(a,LEN,mx,my,pull);
+        render();
+        frames++;
         if(now-stamp>=1000){fps=frames*1000/(int)(now-stamp);frames=0;stamp=now;}
         InvalidateRect(h,NULL,FALSE);return 0;
     }

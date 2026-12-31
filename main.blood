@@ -1,7 +1,8 @@
 namespace genesis
 
-// 16 interaction coefficients, 32x18 cell heads, then x,y,vx,vy,next per particle.
-// Links are float indices (exact integers); zero terminates a cell list.
+// 16 interaction coefficients, 32x18 cell offsets, then x,y,vx,vy,scratch per particle.
+// Scratch slots form one dense, cell-sorted list of particle offsets.
+priv const SAMPLES: u64 = 24
 priv const START: u64 = 592
 pub fn main() -> u8 { 0 }
 
@@ -19,6 +20,20 @@ priv fn force(d: f32, weight: f32) -> f32 {
     else { weight * (40.0 - d) * 0.006 }
 }
 
+priv fn cell_of(x: f32, y: f32) -> u64 {
+    16 + x.to_u64() / 40 + y.to_u64() / 40 * 32
+}
+
+// Exact for sparse cells. For larger cells pick one index per stratum.
+// Vary the offset by particle and stratum to avoid sampling just one species.
+priv fn sample_index(i: u64, k: u64, count: u64) -> u64 {
+    if count <= SAMPLES { return k }
+    let lo = k * count / SAMPLES
+    let hi = (k + 1) * count / SAMPLES
+    let hash = (i * 1103515245 + k * 2654435761 + 12345) % 2147483647
+    lo + (hash >> 8) % (hi - lo)
+}
+
 @export("gen_step")
 pub fn gen_step(mut a: [f32], mx: f32, my: f32, pull: f32) {
     if a.len() < START { return }
@@ -26,9 +41,20 @@ pub fn gen_step(mut a: [f32], mx: f32, my: f32, pull: f32) {
     for cell in 16..START { a[cell] = 0.0 }
     for i in 0..n {
         let p = START + i * 5
-        let cell = 16 + a[p].to_u64() / 40 + a[p+1].to_u64() / 40 * 32
-        a[p+4] = a[cell]
-        a[cell] = p.to_f32()
+        let cell = cell_of(a[p], a[p+1])
+        a[cell] += 1.0
+    }
+    let total: f32 = 0.0
+    for cell in 16..START {
+        total += a[cell]
+        a[cell] = total
+    }
+    // Insert backwards from each exclusive end. The final offsets are starts.
+    for i in 0..n {
+        let p = START + i * 5
+        let cell = cell_of(a[p], a[p+1])
+        a[cell] -= 1.0
+        a[START + 4 + a[cell].to_u64() * 5] = p.to_f32()
     }
     // Read the same spatial snapshot for every velocity update.
     for i in 0..n {
@@ -42,8 +68,18 @@ pub fn gen_step(mut a: [f32], mx: f32, my: f32, pull: f32) {
         for k in 0..9u64 {
             let col = (cx + 31 + k % 3) % 32
             let row = (cy + 17 + k / 3) % 18
-            let j = a[16 + row * 32 + col].to_u64()
-            while j > 0 {
+            let cell = 16 + row * 32 + col
+            let first = a[cell].to_u64()
+            let end = if cell + 1 == START { n } else { a[cell+1].to_u64() }
+            let count = end - first
+            if count == 0 { continue }
+            let samples = if count > SAMPLES { SAMPLES } else { count }
+            let gain = count.to_f32() / samples.to_f32()
+            let sx: f32 = 0.0
+            let sy: f32 = 0.0
+            for slot in 0..samples {
+                let idx = first + sample_index(i, slot, count)
+                let j = a[START + 4 + idx * 5].to_u64()
                 let dx = nearest(a[j] - x, 1280.0)
                 let dy = nearest(a[j+1] - y, 720.0)
                 let r2 = dx*dx + dy*dy
@@ -51,11 +87,12 @@ pub fn gen_step(mut a: [f32], mx: f32, my: f32, pull: f32) {
                     let d = std.f32.sqrt(r2)
                     let w = a[i % 4 * 4 + (j - START) / 5 % 4]
                     let f = force(d, w) / d
-                    fx += dx * f
-                    fy += dy * f
+                    sx += dx * f
+                    sy += dy * f
                 }
-                j = a[j+4].to_u64()
             }
+            fx += sx * gain
+            fy += sy * gain
         }
         let dx = mx - x
         let dy = my - y
@@ -83,4 +120,15 @@ test "hard core and attraction band" {
     assert force(16.0, 1.0) > 0.0
     assert force(16.0, -1.0) < 0.0
     assert force(40.0, 1.0) == 0.0
+}
+
+test "dense sampling stays inside each stratum" {
+    for n in 1..=5600u64 {
+        let limit = if n > SAMPLES { SAMPLES } else { n }
+        for k in 0..limit {
+            let j = sample_index(137, k, n)
+            assert j >= k * n / limit
+            assert j < (k + 1) * n / limit
+        }
+    }
 }

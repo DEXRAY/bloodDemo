@@ -24,6 +24,14 @@ static void check_axis(int src,int dst){
     for(int i=0;i<dst;i++)assert(result[i]==0x27e2d9);
 }
 int main(void){
+    for(uint32_t v=0;v<=0xffffffu;v++) {
+        uint32_t expected=((v>>16)*7/8<<16) | (((v>>8)&255)*7/8<<8) | ((v&255)*7/8);
+        assert(fade_rgb(v)==expected);
+    }
+    uint32_t white=0xffffff;
+    for(int tick=0;tick<40;tick++)white=fade_rgb(white);
+    assert(white==0);
+    puts("Passed: all RGB values decay per channel, white reaches black");
     int widths[]={800,1024,1211,1264,1280,1366,1920,2560,3840};
     for(unsigned i=0;i<sizeof widths/sizeof *widths;i++){
         check_axis(1280,widths[i]);

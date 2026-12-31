@@ -28,7 +28,7 @@ Die Browser-Version bietet zusätzlich einen Temporegler und Touch-Steuerung zum
 
 ## Aufbau
 
-- **main.blood** berechnet ein periodisches 1280 × 720 Feld. Eine räumliche Unterteilung in 32 × 18 Zellen begrenzt die Nachbarsuche auf neun Zellen pro Teilchen. Innerhalb von acht Einheiten stoßen sich alle Arten ab. Bis zur Reichweite von 40 gilt eine gerichtete 4 × 4 Matrix. Positionen ändern sich erst nach dem letzten Geschwindigkeitsupdate.
+- **main.blood** berechnet ein periodisches 1280 × 720 Feld. Eine räumliche Unterteilung in 32 × 18 Zellen begrenzt die Nachbarsuche auf neun Zellen pro Teilchen. Pro Nachbarzelle werden bis zu 24 Partikel exakt berücksichtigt. Bei größerer Belegung wählt die Simulation 24 Vertreter aus getrennten Abschnitten der Zellliste und gewichtet ihren Beitrag nach der Belegung. Das begrenzt die Arbeit auf maximal 216 Kandidaten pro Partikel. In dichten Gruppen können die Bahnen deshalb anders verlaufen. Innerhalb von acht Einheiten stoßen sich alle Arten ab. Bis zur Reichweite von 40 gilt eine gerichtete 4 × 4 Matrix. Positionen ändern sich erst nach dem letzten Geschwindigkeitsupdate.
 - **windows.c** ist der Win32-Host mit CPU-Rendering, Eingabe und 5.600 Teilchen. Die Anzeige zählt Simulationsschritte pro Sekunde.
 - **web.html** ist die Canvas-Vorlage mit 3.600 Teilchen und eigenen Leuchteffekten. Die Verteilung beim Start unterscheidet sich von der nativen Fassung.
 - **.agents/skills/blood** enthält den [Blood-Skill v0.0.28](https://github.com/anomalyco/blood/tree/v0.0.28/skills/blood) und die MIT-Lizenz von Anomaly.
@@ -55,3 +55,10 @@ node smoke.mjs
 ```
 
 Der Test prüft die eingebettete WebAssembly-Version an der Feldgrenze und über 120 Schritte mit wechselnder Mauskraft.
+
+
+## Performance und Spuren
+
+Die Windows-Version überspringt bei Überlastung verpasste Zeitschritte. So wird die Eingabe nicht durch eine Folge unsichtbarer Zwischenbilder blockiert. Die Spuren blenden pro Farbkanal vollständig bis Schwarz aus.
+
+Mit `python benchmark.py dist/genesis_core.dll` lassen sich nach dem Build vier definierte Verteilungen von 5.600 Teilchen messen. Bei mehreren Bibliothekspfaden werden diese nacheinander getestet. Angezeigt wird der Median aus sieben einzelnen Simulationsschritten bei gleicher Ausgangslage mit aktiver Mausanziehung. Darstellung und Fensterverwaltung sind in der Messung ausgenommen.
